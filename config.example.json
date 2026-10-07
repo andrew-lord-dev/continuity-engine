@@ -1,0 +1,11 @@
+{
+  "memory_dir": "./examples/memory",
+  "log_dir": "./examples/memory/logs",
+  "spine_file": "continuity_spine.json",
+  "thresholds": {
+    "beads": 4,
+    "digests": 3,
+    "thoughts": 3,
+    "ambient": 3
+  }
+}

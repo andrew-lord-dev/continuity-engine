@@ -1,0 +1,23 @@
+[
+  {
+    "time": "2026-01-08 07:42",
+    "diff_pct": 12.4,
+    "observation": "Greenhouse door opened early. Sam, coat over pajamas, checking Bach's bed before work.",
+    "signal": "green"
+  },
+  {
+    "time": "2026-01-07 21:15",
+    "diff_pct": 3.1,
+    "observation": "Desk lamp on late. The watering schedule printout has pencil marks on it now."
+  },
+  {
+    "time": "2026-01-06 08:03",
+    "diff_pct": 9.7,
+    "observation": "New cutting tray appeared on the bench overnight. Optimism, quantified."
+  },
+  {
+    "time": "2026-01-05 18:30",
+    "diff_pct": 5.2,
+    "observation": "Humming near the probe bench. Calibration in progress, morale high."
+  }
+]
