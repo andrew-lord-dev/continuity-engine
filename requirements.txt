@@ -1,0 +1,5 @@
+# The consolidation engine itself is pure standard library.
+# The MCP servers need:
+mcp>=1.2,<2
+mss
+Pillow

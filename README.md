@@ -85,7 +85,7 @@ The example config points at `examples/memory/`, a complete synthetic memory sto
 
 ## Roadmap
 
-This repository currently contains the consolidation engine — the heart of the system. Planned extractions from the live architecture:
+This repository currently contains the consolidation engine — the heart of the system — and the sight server (`servers/sight_server.py`), which gives an agent two speeds of vision: a fast low-res `glance` for action verification and a slower high-res `look` for reading, an engineering split that landed surprisingly close to saccade-versus-fixation. Planned extractions from the live architecture:
 
 - **Memory MCP server** — the tool layer an agent uses to read/write/search its own vault (including hardware integration for physical expression).
 - **Inner dialogue layer** — a second, independent agent process sharing the same memory, reachable through tools: a functional conscious/subconscious split with observable inter-layer communication.
