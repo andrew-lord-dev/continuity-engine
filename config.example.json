@@ -7,5 +7,11 @@
     "digests": 3,
     "thoughts": 3,
     "ambient": 3
+  },
+  "gate": {
+    "model": "gemma3:4b"
+  },
+  "dream": {
+    "model": "claude-sonnet-5-6"
   }
 }

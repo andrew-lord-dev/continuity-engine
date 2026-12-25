@@ -1,5 +1,7 @@
 # The consolidation engine itself is pure standard library.
-# The MCP servers need:
+# The sight server and the salience gate need:
 mcp>=1.2,<2
 mss
 Pillow
+# The dream pass needs:
+anthropic

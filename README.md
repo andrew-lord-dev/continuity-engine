@@ -75,13 +75,27 @@ python engine/consolidate.py --config config.example.json --day 42
 
 The example config points at `examples/memory/`, a complete synthetic memory store for a fictional agent ("Iris", who helps her keeper run a greenhouse). The example thresholds are deliberately tiny so a demo run visibly rolls entries into the deep tier. Production thresholds in the original system: 150 beads / 15 digests / 50 thoughts / 50 ambient on the surface.
 
+## The salience gate
+
+`engine/salience_gate.py` watches the screen without sending it anywhere. Captures that barely differ from the last one are dropped, a small local vision model describes and scores the rest, and only looks that score 4 or more reach the agent's ambient memory. A score of 9 or 10 leaves a notice in the journal. It needs Ollama with `gemma3:4b`, `mss` and `Pillow`.
+
+It watches a person's screen, so read the privacy note at the top of the file before running it. A small model will sometimes describe something it was told not to.
+
+## The dream pass
+
+`engine/dream.py` makes one model call from a day's leftovers: a few shuffled fragments and some symbols the agent has used before. The result is stored as a dream, never as an event. You can read the prompt without an API key:
+
+```
+python engine/dream.py 2026-01-08 --config config.example.json --show-prompt
+```
+
 ## Tests
 
 ```
 python -m unittest discover tests
 ```
 
-Nine tests, standard library only. They cover overflow and ordering, dry runs, damaged and wrongly shaped files, interrupted runs, backups, and what counts as a duplicate.
+No model, screen or API key is needed. The tests cover overflow and ordering, damaged and wrongly shaped files, interrupted runs, backups, what counts as a duplicate, how scores are read, private screens, and how a dream is filed.
 
 ## Design principles
 
@@ -93,11 +107,10 @@ Nine tests, standard library only. They cover overflow and ordering, dry runs, d
 
 ## Roadmap
 
-This repository currently contains the consolidation engine — the heart of the system — and the sight server (`servers/sight_server.py`), which gives an agent two speeds of vision: a fast low-res `glance` for action verification and a slower high-res `look` for reading, an engineering split that landed surprisingly close to saccade-versus-fixation. Planned extractions from the live architecture:
+This repository contains the consolidation engine, the salience gate, the dream pass, and the sight server (`servers/sight_server.py`), which gives an agent two speeds of vision: a fast low-res `glance` for checking that an action worked and a slower high-res `look` for reading. Planned extractions from the live architecture:
 
 - **Memory MCP server** — the tool layer an agent uses to read/write/search its own vault (including hardware integration for physical expression).
 - **Inner dialogue layer** — a second, independent agent process sharing the same memory, reachable through tools: a functional conscious/subconscious split with observable inter-layer communication.
-- **Ambient monitor** — background perception that writes observations (and raises hardware signals) without being prompted.
 
 ## Provenance
 
