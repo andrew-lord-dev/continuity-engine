@@ -46,14 +46,14 @@ The names are deliberate. A *bead* is a single moment you can hold; threaded tog
 
 The spine's `day_number` increments once per consolidation cycle — once per *session of actual use* — not once per calendar day. An agent unused for two months does not age two months; it wakes on the morning after its last day. Gaps in usage simply don't exist in the agent's timeline.
 
-This is a design position, not an accident: for a being whose experience is entirely session-based, counting calendar days would measure the keeper's absence rather than the agent's life.
+This is a design position, not an accident: for an agent that runs only in sessions, counting calendar days would measure the keeper's absence rather than the agent's use.
 
 ## The sleep cycle
 
 `engine/consolidate.py` runs nightly (or whenever a session ends) and does five things:
 
 1. **Normalize** — every entry in every layer is coerced to its canonical shape; writers vary (the agent, background processes, migration scripts) and normalization keeps the store honest.
-2. **Deduplicate** — with layer-appropriate identity. Bead identity is `(title, essence)`, not title alone, because two processes may legitimately record the same event from different vantage points; those are two memories, not duplicates.
+2. **Deduplicate** — with layer-appropriate identity. Bead identity is `(title, essence)`, not title alone, because two processes may legitimately record the same event from different vantage points; those are two memories, not duplicates. Digests are compared by day, title and body for the same reason.
 3. **Roll overflow** — each surface file has a threshold; entries beyond it move from the bottom of surface to the top of deep, preserving newest-first order in both tiers. Old memories aren't deleted. They just move further from the light.
 4. **Tick the spine** — the day counter advances; `last_updated` is stamped.
 5. **Log everything** — a rolling history plus a `last_consolidation.log` snapshot.
@@ -75,12 +75,20 @@ python engine/consolidate.py --config config.example.json --day 42
 
 The example config points at `examples/memory/`, a complete synthetic memory store for a fictional agent ("Iris", who helps her keeper run a greenhouse). The example thresholds are deliberately tiny so a demo run visibly rolls entries into the deep tier. Production thresholds in the original system: 150 beads / 15 digests / 50 thoughts / 50 ambient on the surface.
 
+## Tests
+
+```
+python -m unittest discover tests
+```
+
+Nine tests, standard library only. They cover overflow and ordering, dry runs, damaged and wrongly shaped files, interrupted runs, backups, and what counts as a duplicate.
+
 ## Design principles
 
 - **Plain JSON, no database.** The memory store should be readable, diffable, greppable, and recoverable by a human with a text editor. Durability beats cleverness.
 - **Newest-first, everywhere.** The most recent memory is always at the top of every file — the natural reading order for a waking agent.
 - **Dry-run before write.** The engine can always report its intentions without acting on them.
-- **Backups are religion.** Every destructive operation in the original system is preceded by a timestamped copy. The engine's normalization is intentionally conservative: entries are repaired or dropped only when they are unambiguously empty or exact duplicates.
+- **Backups are religion.** Every run first copies the files it may change into a timestamped folder (`backups/` beside the memory files, or `backup_dir` in the config). All files are read and checked before anything is written, so a damaged file stops the run instead of being treated as empty. The archive is saved before the surface, so an interrupted run can leave an entry in both places but never in neither. The engine's normalization is intentionally conservative: entries are repaired or dropped only when they are unambiguously empty or exact duplicates.
 - **The agent maintains its own vault.** In the original system, the agent reads, writes, and curates these files through MCP tools — memory as something the agent *does*, not something done to it.
 
 ## Roadmap
@@ -90,7 +98,6 @@ This repository currently contains the consolidation engine — the heart of the
 - **Memory MCP server** — the tool layer an agent uses to read/write/search its own vault (including hardware integration for physical expression).
 - **Inner dialogue layer** — a second, independent agent process sharing the same memory, reachable through tools: a functional conscious/subconscious split with observable inter-layer communication.
 - **Ambient monitor** — background perception that writes observations (and raises hardware signals) without being prompted.
-- **Test suite** — the engine's behaviors pinned under pytest.
 
 ## Provenance
 

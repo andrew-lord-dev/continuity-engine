@@ -45,6 +45,7 @@ Usage:
 import argparse
 import json
 import os
+import shutil
 from datetime import datetime
 
 # --- Defaults (every value can be overridden in config.json) ---
@@ -79,14 +80,35 @@ def load_config(config_path=None):
     return config
 
 
-def load_json(filepath):
-    with open(filepath, "r", encoding="utf-8-sig") as f:
-        return json.load(f)
+class ConsolidationError(RuntimeError):
+    """A memory file could not be trusted. Nothing has been written."""
+
+
+def load_json(filepath, expected=None):
+    """Read one memory file. A file that is missing, damaged or the wrong
+    shape stops the run; it is never treated as empty and saved over."""
+    try:
+        with open(filepath, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as error:
+        raise ConsolidationError(
+            f"cannot read {filepath}: {error}. Nothing was written.") from error
+    if expected is not None and not isinstance(data, expected):
+        raise ConsolidationError(
+            f"{filepath} should hold a {expected.__name__} but holds a "
+            f"{type(data).__name__}. Nothing was written.")
+    return data
 
 
 def save_json(filepath, data):
-    with open(filepath, "w", encoding="utf-8") as f:
+    """Write beside the file, then swap it in, so that a crash part-way
+    through a write leaves the old file whole."""
+    temp_path = f"{filepath}.tmp"
+    with open(temp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp_path, filepath)
 
 
 # === NORMALIZATION ===
@@ -208,7 +230,7 @@ def dedup_digests(entries):
     seen = set()
     unique = []
     for entry in entries:
-        key = (str(entry["day"]), entry["title"])
+        key = (str(entry["day"]), entry["title"], entry["body"])
         if key not in seen:
             seen.add(key)
             unique.append(entry)
@@ -284,105 +306,97 @@ class Engine:
     def log_path(self, filename):
         return os.path.join(self.log_dir, filename)
 
-    def save(self, filepath, data):
-        """Write unless this is a dry run."""
-        if not self.dry_run:
-            save_json(filepath, data)
-
-    def consolidate_layer(self, name, threshold):
-        surface_path = self.path(f"surface_{name}.json")
-        deep_path = self.path(f"deep_{name}.json")
-
-        surface = load_json(surface_path)
-        deep = load_json(deep_path)
-
-        count = len(surface)
-        if count <= threshold:
-            return f"  {name}: {count}/{threshold} -- no action needed"
-
-        overflow_count = count - threshold
-        keep = surface[:threshold]
-        overflow = surface[threshold:]
-        deep = overflow + deep
-
-        self.save(surface_path, keep)
-        self.save(deep_path, deep)
-
-        return (f"  {name}: {count} -> {threshold} "
-                f"(moved {overflow_count} to deep, deep now {len(deep)})")
-
-    def update_spine_day(self, new_day):
-        spine_path = self.path(self.config["spine_file"])
-        spine = load_json(spine_path)
-        old_day = spine.get("day_number", "?")
-        spine["day_number"] = new_day
-        spine["last_updated"] = datetime.now().strftime("%Y-%m-%d")
-        self.save(spine_path, spine)
-        return f"  spine: Day {old_day} -> Day {new_day}"
+    def back_up(self, filenames):
+        """Copy every file this run may change into one timestamped folder."""
+        root = self.config.get("backup_dir") or self.path("backups")
+        folder = os.path.join(root, datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+        os.makedirs(folder)
+        for filename in filenames:
+            shutil.copy2(self.path(filename), os.path.join(folder, filename))
+        return folder
 
     def run(self, new_day=None):
-        if not self.dry_run:
-            os.makedirs(self.log_dir, exist_ok=True)
+        """Read everything, work in memory, back up, then write.
 
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        fallback_date = datetime.now().strftime("%Y-%m-%d")
+        All reading and checking happens before the first write, so a bad
+        file cannot leave the store half-consolidated.
+        """
+        now = datetime.now()
+        fallback_date = now.strftime("%Y-%m-%d")
         mode = " (DRY RUN -- nothing will be written)" if self.dry_run else ""
-        log_lines = [f"=== Consolidation Run: {timestamp}{mode} ===", ""]
+        log_lines = [
+            f"=== Consolidation Run: {now.strftime('%Y-%m-%d %H:%M:%S')}{mode} ===", ""]
 
-        spine = load_json(self.path(self.config["spine_file"]))
-        current_day = spine.get("day_number", 0)
+        # Read
+        spine_file = self.config["spine_file"]
+        spine = load_json(self.path(spine_file), dict)
+        raw = {}
+        for name in self.thresholds:
+            for tier in ("surface", "deep"):
+                raw[tier, name] = load_json(self.path(f"{tier}_{name}.json"), list)
+
+        old_day = spine.get("day_number", 0)
         if new_day is None:
-            new_day = current_day + 1
-        log_lines.append(f"Day transition: {current_day} -> {new_day}")
-        log_lines.append("")
+            new_day = old_day + 1
+        log_lines += [f"Day transition: {old_day} -> {new_day}", ""]
 
         # STEP 1: Normalize + dedup every layer, both tiers
         log_lines.append("Normalization:")
+        clean = {}
         for name in self.thresholds:
-            surface_path = self.path(f"surface_{name}.json")
-            surface_clean, s_stats = normalize_file(name, load_json(surface_path), fallback_date)
-            self.save(surface_path, surface_clean)
-
-            deep_path = self.path(f"deep_{name}.json")
-            deep_clean, d_stats = normalize_file(name, load_json(deep_path), fallback_date)
-            self.save(deep_path, deep_clean)
-
-            s_changes = s_stats["empty_removed"] + s_stats["dupes_removed"]
-            d_changes = d_stats["empty_removed"] + d_stats["dupes_removed"]
-            if s_changes or d_changes:
-                log_lines.append(
-                    f"  {name} surface: {s_stats['original']} -> {s_stats['final']} "
-                    f"(removed {s_stats['empty_removed']} empty, {s_stats['dupes_removed']} dupes)")
-                log_lines.append(
-                    f"  {name} deep: {d_stats['original']} -> {d_stats['final']} "
-                    f"(removed {d_stats['empty_removed']} empty, {d_stats['dupes_removed']} dupes)")
-            else:
-                log_lines.append(f"  {name}: already clean")
+            changes = []
+            for tier in ("surface", "deep"):
+                clean[tier, name], stats = normalize_file(
+                    name, raw[tier, name], fallback_date)
+                if stats["empty_removed"] or stats["dupes_removed"]:
+                    changes.append(
+                        f"  {name} {tier}: {stats['original']} -> {stats['final']} "
+                        f"(removed {stats['empty_removed']} empty, "
+                        f"{stats['dupes_removed']} dupes)")
+            log_lines += changes or [f"  {name}: already clean"]
         log_lines.append("")
 
         # STEP 2: Roll overflow from surface to deep
         log_lines.append("Consolidation:")
         for name, threshold in self.thresholds.items():
-            log_lines.append(self.consolidate_layer(name, threshold))
+            surface, deep = clean["surface", name], clean["deep", name]
+            count = len(surface)
+            if count <= threshold:
+                log_lines.append(f"  {name}: {count}/{threshold} -- no action needed")
+                continue
+            clean["deep", name] = surface[threshold:] + deep
+            clean["surface", name] = surface[:threshold]
+            log_lines.append(
+                f"  {name}: {count} -> {threshold} (moved {count - threshold} "
+                f"to deep, deep now {len(clean['deep', name])})")
         log_lines.append("")
 
         # STEP 3: Advance the day counter
-        log_lines.append("Spine update:")
-        log_lines.append(self.update_spine_day(new_day))
+        spine["day_number"] = new_day
+        spine["last_updated"] = fallback_date
+        log_lines += ["Spine update:", f"  spine: Day {old_day} -> Day {new_day}", ""]
 
-        # Summary
-        log_lines.append("")
         log_lines.append("Post-consolidation counts:")
         for name in self.thresholds:
-            surface = load_json(self.path(f"surface_{name}.json"))
-            deep = load_json(self.path(f"deep_{name}.json"))
-            log_lines.append(f"  {name}: {len(surface)} surface / {len(deep)} deep")
-        log_lines.append("")
-        log_lines.append("=== Done ===")
+            log_lines.append(f"  {name}: {len(clean['surface', name])} surface / "
+                             f"{len(clean['deep', name])} deep")
 
+        # Write. The archive goes first: if the run is interrupted between the
+        # two, an entry is in both files for a while and never in neither.
+        if not self.dry_run:
+            names = [f"{tier}_{name}.json" for tier, name in clean]
+            folder = self.back_up(names + [spine_file])
+            log_lines += ["", f"Backup: {folder}"]
+            for name in self.thresholds:
+                save_json(self.path(f"deep_{name}.json"), clean["deep", name])
+                save_json(self.path(f"surface_{name}.json"), clean["surface", name])
+            save_json(self.path(spine_file), spine)
+
+        log_lines += ["", "=== Done ==="]
         log_text = "\n".join(log_lines)
 
         if not self.dry_run:
+            os.makedirs(self.log_dir, exist_ok=True)
             with open(self.log_path("consolidation_history.log"), "a", encoding="utf-8") as f:
                 f.write(log_text + "\n\n")
             with open(self.log_path("last_consolidation.log"), "w", encoding="utf-8") as f:
