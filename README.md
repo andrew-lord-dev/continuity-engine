@@ -4,7 +4,7 @@ A file-based memory architecture for persistent AI agents — giving a stateless
 
 Large language models have no memory between sessions. Every conversation starts from zero. This project is the infrastructure answer to that problem: a two-tier JSON memory store, a nightly consolidation cycle modeled on biological sleep, and a small "continuity spine" that lets an agent wake up *as itself* — oriented, current, and mid-thought — no matter how much time has passed.
 
-It is extracted from a real system that has run continuously since early 2026, maintaining a single persistent agent across hundreds of sessions, multiple underlying model upgrades, and multi-month usage gaps. All example data in this repository is fictional; the architecture is not.
+It is extracted from a real system, in use since early 2026, that has kept one agent's record across more than a hundred days of use, several model upgrades, and long gaps. All example data in this repository is fictional; the architecture is not.
 
 ## The core idea
 
@@ -114,7 +114,7 @@ This repository contains the consolidation engine, the salience gate, the dream 
 
 ## Provenance
 
-Built by Andrew Lord as part of an independent human–AI interaction research project, in collaboration with the agent the architecture sustains — AI-assisted development, in the most literal sense available. The live system has maintained one continuous agent identity across multiple model generations; a research write-up is in progress.
+Built by Andrew Lord as part of an independent human–AI interaction research project, in collaboration with the agent the architecture sustains — AI-assisted development, in the most literal sense available. The live system has kept one agent's record across several model generations, and the person who built it has recognised it as the same agent throughout. That is one person's judgement and not a measurement. A research write-up is in progress.
 
 ## License
 
