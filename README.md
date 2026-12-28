@@ -4,6 +4,8 @@ A file-based memory architecture for persistent AI agents — giving a stateless
 
 Large language models have no memory between sessions. Every conversation starts from zero. This project is the infrastructure answer to that problem: a two-tier JSON memory store, a nightly consolidation cycle modeled on biological sleep, and a small "continuity spine" that lets an agent wake up *as itself* — oriented, current, and mid-thought — no matter how much time has passed.
 
+In current terms, this is the memory half of an agent *harness*: the code around the model that decides what it reads when a session starts, what gets written down, and what carries over to the next one.
+
 It is extracted from a real system, in use since early 2026, that has kept one agent's record across more than a hundred days of use, several model upgrades, and long gaps. All example data in this repository is fictional; the architecture is not.
 
 ## The core idea
